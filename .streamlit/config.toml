@@ -1,0 +1,10 @@
+# Colours match the solution demo page (teal tools, light grey-green background).
+[theme]
+base = "light"
+primaryColor = "#0f7c74"
+backgroundColor = "#f3f6f6"
+secondaryBackgroundColor = "#e3f3f1"
+textColor = "#14211f"
+
+[browser]
+gatherUsageStats = false

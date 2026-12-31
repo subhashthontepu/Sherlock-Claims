@@ -1,0 +1,11 @@
+[project]
+name = "sherlock-claims"
+version = "0.9.0"
+description = "LangGraph agent for healthcare claims analytics and rule-based fraud risk indicators"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+include = ["sherlock_claims*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

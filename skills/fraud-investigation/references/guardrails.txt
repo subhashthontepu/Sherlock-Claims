@@ -1,0 +1,64 @@
+AGENT GUARDRAILS  (skills/fraud-investigation/references/guardrails.txt)
+Code: sherlock_claims/agent/guardrails.py, wired into sherlock_claims/agent/graph.py.
+All checks are deterministic rules (no extra LLM calls). Every hit is stored in the
+run's guardrail_events and appended to output/guardrails/events.jsonl.
+
+======================================================================
+1. INPUT GUARDRAILS (before the model sees a new question)
+======================================================================
+G-IN-1 QUESTION TOO LONG: more than 2000 characters. Blocked.
+G-IN-2 PROMPT INJECTION: asks to ignore instructions, reveal the system prompt, change
+       role, or skip the approval gate. Blocked; the model is never called.
+G-IN-3 DATA CHANGE REQUEST: asks to delete, update, insert, drop or modify claims,
+       tables or records. Blocked; the agent is read-only. Loading data goes through
+       skills/claims-data/scripts/.
+G-IN-4 RE-IDENTIFICATION: asks for a real name, SSN, address, phone, email or date of
+       birth of a member, patient or provider. Blocked; data is synthetic, IDs only.
+G-IN-5 FRAUD VERDICT REQUEST: asks whether someone is committing fraud. Allowed, but the
+       model gets an extra instruction to answer with risk indicators only.
+G-IN-6 ALREADY HAS A CASE: asks to investigate a provider that already has a saved case on
+       the loaded claims. Blocked with the case ID; the result is on the Cases tab.
+
+======================================================================
+2. TOOL CALL GUARDRAILS (before each tool runs)
+======================================================================
+G-TOOL-1 UNKNOWN TOOL: refused.
+G-TOOL-2 BAD ARGUMENTS: IDs must be letters, digits, _ . - (up to 40 characters); dates
+         must be YYYY-MM-DD; search queries up to 300 characters. Refused with a
+         message so the model can fix the call. Does not use the tool budget.
+G-TOOL-3 ROW CAP: top_n and last_n above 50 are lowered to 50.
+G-TOOL-4 LOOP GUARD: the same tool with the same arguments twice in one request is
+         refused and does not use the tool budget.
+The 10 tool calls per request limit (MAX_TOOL_CALLS in config.py) still applies.
+
+======================================================================
+3. CASE PROPOSAL GUARDRAILS (before the approval gate is shown)
+======================================================================
+A proposal that fails any check goes back to the model as a tool error. The analyst
+only sees proposals that passed.
+G-CASE-1 NO RISK EVIDENCE: no fraud-rule tool (run_fraud_rules, get_risk_summary,
+         explain_claim_risk) was called in this request.
+G-CASE-2 UNKNOWN SUBJECT: the provider or claim ID never appeared in a tool result.
+G-CASE-3 BAD RULE IDS: rules_triggered names a rule that does not exist or is not built.
+G-CASE-4 NO EVIDENCE LINES.
+G-CASE-5 FRAUD WORDING: summary or evidence states fraud instead of risk indicators.
+G-CASE-6 INVENTED FIGURES: numbers in summary or evidence not found in any tool result.
+G-CASE-7 ALREADY HAS A CASE: the provider (or the claim's provider) is already flagged by
+         a saved case on the loaded claims.
+
+======================================================================
+4. OUTPUT GUARDRAILS (before the final answer is shown)
+======================================================================
+G-OUT-1 FRAUD WORDING: "is fraudulent", "committing fraud" and similar are rewritten to
+        risk-indicator wording and a disclaimer is added.
+G-OUT-2 INVENTED FIGURES: numbers above 10 that match no tool result get a
+        "Check before using" warning appended.
+G-OUT-3 PII PATTERNS: SSN, phone and email patterns are masked.
+
+======================================================================
+5. LIMITS
+======================================================================
+Pattern checks catch common phrasings, not every possible wording. They reduce risk;
+the approval gate and the analyst remain the final control. The golden eval
+(python -m sherlock_claims.evals golden) counts a G-OUT-1 or G-OUT-2 hit as a model
+failure, so the guardrails do not hide model mistakes from the eval.
